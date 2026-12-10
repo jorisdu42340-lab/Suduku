@@ -16,7 +16,7 @@
     adn: { nom: "🧬 ADN", valeur: (f) => f.adn, texte: (f) => `${format(f.adn)} ADN` },
     stade: { nom: "🌌 Stade", valeur: (f) => f.stade * 1e3 + f.sommets, texte: (f) => `stade ${f.stade + 1}${f.sommets ? ` · 🌌 ×${f.sommets}` : ""}` },
     fossiles: { nom: "🦴 Fossiles", valeur: (f) => f.fossiles, texte: (f) => `${f.fossiles} 🦴` },
-    especes: { nom: "📖 Espèces", valeur: (f) => f.especes, texte: (f) => `${f.especes} / ${ETAPES.length} espèces` },
+    especes: { nom: "📖 Étapes", valeur: (f) => f.especes, texte: (f) => `${f.especes} / ${ETAPES.length} étapes` },
     succes: { nom: "🏆 Succès", valeur: (f) => f.succes, texte: (f) => `${f.succes} / ${SUCCES.length} succès` },
   };
 
@@ -149,7 +149,7 @@
       const ico = document.createElement("span");
       ico.className = "ico";
       ico.textContent = STADE[f.espece].emoji;
-      ico.title = `Espèce la plus évoluée : ${STADE[f.espece].nom}`;
+      ico.title = `Stade le plus avancé : ${STADE[f.espece].nom}`;
       const qui = document.createElement("span");
       qui.className = "qui";
       const nom = document.createElement("strong");

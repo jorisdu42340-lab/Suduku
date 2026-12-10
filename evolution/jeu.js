@@ -1,7 +1,8 @@
 // Logique du jeu « Évolution » : on récolte de l'ADN, on achète des mutations
-// et on fait évoluer sa créature en choisissant sa branche dans l'arbre du vivant.
+// et on fait évoluer l'Homme, de Toumaï aux étoiles, en choisissant sa branche.
 
 const CLE_SAUVEGARDE = "evolution-sauvegarde";
+const VERSION = 3; // 3 : l'arbre suit l'évolution de l'Homme
 const HAUSSE_PRIX = 1.15;          // +15 % par exemplaire acheté
 const BONUS_PAR_ETAPE = 0.5;       // chaque stade franchi ajoute +50 % à tous les gains
 const HORS_LIGNE_MAX_S = 2 * 3600; // gains hors ligne plafonnés à 2 h
@@ -12,13 +13,13 @@ const ELAN_FINAL = 2;              // coup de pouce : gains ×2 pour les derniè
 const PROFONDEUR_ELAN = 7;         // … à partir du stade 8…
 const EXTINCTIONS_ELAN = 3;        // … une fois 3 extinctions provoquées
 const CLICS_PAR_SECONDE = 3;       // rythme supposé pour conseiller les mutations « clic »
-const ADN_PAR_FOSSILE = 1e5;
+const ADN_PAR_FOSSILE = 1e5;       // fossiles gagnés = racine carrée de (ADN récolté dans la partie / 100 000)
 // Mode difficile
 const STAGNATION_PAR_MINUTE = 0.04; // −4 % de gains par minute passée au même stade…
 const STAGNATION_MAX = 0.6;         // … jusqu'à −60 %
 const MENACE = { clic: 0.5, auto: 0.5, duree: 40, coups: 8 }; // gains ÷ 2 pendant 40 s, 8 clics pour la chasser
 const MENACE_DELAI = [45000, 90000]; // une menace toutes les 45 à 90 s
-const FOSSILES_DIFFICILE = 2;       // fossiles ×2 à l'extinction       // fossiles gagnés = racine carrée de (ADN récolté dans la partie / 100 000)
+const FOSSILES_DIFFICILE = 2;       // fossiles ×2 à l'extinction
 
 const $ = (id) => document.getElementById(id);
 
@@ -60,33 +61,28 @@ function statsInitiales(clics = 0, adn = 0) {
   return { clics, adn, meteorites: 0, bonus: 0, extinctions: 0, menaces: 0, evenements: [], sommets: [], faits: [] };
 }
 
-// `garde` : ce qui survit à une extinction (espèces découvertes, succès, statistiques, fossiles).
+// `garde` : ce qui survit à une extinction (étapes découvertes, succès, statistiques, fossiles).
 function etatInitial(garde = {}) {
-  return Object.assign({ version: 2, adn: 0, adnTotal: 0, clics: 0, chemin: [RACINE], mutations: {},
+  return Object.assign({ version: VERSION, adn: 0, adnTotal: 0, clics: 0, chemin: [RACINE], mutations: {},
     decouvertes: [RACINE], effets: [], succes: [], stats: statsInitiales(), fossiles: 0, vu: Date.now(),
     difficile: false, difficileProchaine: false, debutStade: Date.now() }, garde);
 }
 
 let messageMigration = "";
 
-// Les sauvegardes de la première version suivaient une seule lignée.
+// Les anciennes sauvegardes suivaient l'arbre du vivant (de la cellule à l'Être cosmique).
+// L'arbre ayant changé, la partie repart de Toumaï ; on garde tout ce qui est permanent.
 function migrer(ancien) {
-  const lignee = ["cellule", "ver", "poisson", "amphibien", "reptile"]; // jusqu'à l'embranchement
-  const garde = Math.min(ancien.etape || 0, lignee.length - 1);
-  const etat = Object.assign(etatInitial(), ancien, { version: 2, chemin: lignee.slice(0, garde + 1) });
-  etat.decouvertes = [...etat.chemin];
-  etat.stats = statsInitiales(etat.clics, etat.adnTotal);
-  delete etat.etape;
-  // Les stades qui n'existent plus sur ce chemin sont remboursés.
-  let rembourse = 0;
-  for (let d = garde + 1; d <= (ancien.etape || 0); d++) rembourse += COUTS[d] || 0;
-  if (rembourse) {
-    etat.adn += rembourse;
-    messageMigration = `🌳 L'évolution se ramifie ! Ta créature redevient ${STADE[etat.chemin.at(-1)].nom} ` +
-      `et récupère ${format(rembourse)} ADN pour choisir sa nouvelle branche.`;
-  } else {
-    messageMigration = "🌳 L'évolution se ramifie : à certains stades, tu choisiras désormais ta branche !";
-  }
+  const stats = Object.assign(statsInitiales(ancien.clics || 0, ancien.adnTotal || 0), ancien.stats, { sommets: [] });
+  const etat = etatInitial({
+    succes: (ancien.succes || []).filter((id) => SUCCES.some((x) => x.id === id)),
+    stats,
+    fossiles: ancien.fossiles || 0,
+    difficile: !!ancien.difficile,
+    difficileProchaine: !!(ancien.difficileProchaine ?? ancien.difficile),
+  });
+  messageMigration = "🧑 Le jeu change de base : place à l'évolution de l'Homme, de Toumaï jusqu'aux étoiles ! " +
+    "Tes fossiles, tes succès et tes statistiques sont conservés.";
   return etat;
 }
 
@@ -95,11 +91,12 @@ function charger() {
     const brut = localStorage.getItem(CLE_SAUVEGARDE);
     if (brut) {
       const donnees = JSON.parse(brut);
-      if (donnees.version !== 2) return migrer(donnees);
+      if (donnees.version !== VERSION) return migrer(donnees);
       const etat = Object.assign(etatInitial(), donnees);
       // On ignore les stades qui n'existeraient plus dans les données.
       const valide = etat.chemin.findIndex((id) => !STADE[id]);
-      if (valide > 0) etat.chemin = etat.chemin.slice(0, valide);
+      if (valide === 0) etat.chemin = [RACINE];
+      else if (valide > 0) etat.chemin = etat.chemin.slice(0, valide);
       etat.decouvertes = etat.decouvertes.filter((id) => STADE[id]);
       etat.effets = (etat.effets || []).filter((e) => e.fin > Date.now());
       etat.stats = Object.assign(statsInitiales(etat.clics, etat.adnTotal), donnees.stats);
@@ -356,7 +353,7 @@ function construireArbre() {
     zone.append(rang);
   });
   $("decouvertes").textContent =
-    `${etat.decouvertes.length} / ${ETAPES.length} espèces découvertes`;
+    `${etat.decouvertes.length} / ${ETAPES.length} étapes découvertes`;
   $("legende-milieux").innerHTML = "";
   Object.entries(MILIEUX).forEach(([cle, m]) => {
     const l = document.createElement("span");
@@ -404,8 +401,8 @@ function rafraichir() {
     $("barre-evolution").style.width = "100%";
     const reste = ETAPES.length - etat.decouvertes.length;
     $("texte-evolution").textContent = reste
-      ? `Tu as atteint le sommet ! Il reste ${reste} espèce${reste > 1 ? "s" : ""} à découvrir : recommence et choisis d'autres branches.`
-      : "Tu as atteint le sommet et découvert toutes les espèces. Bravo !";
+      ? `Tu as atteint le sommet ! Il reste ${reste} étape${reste > 1 ? "s" : ""} à découvrir : recommence et choisis d'autres branches.`
+      : "Tu as atteint le sommet et découvert toutes les étapes de l'évolution humaine. Bravo !";
   }
 
   $("stats").textContent = `${format(etat.adnTotal)} ADN récoltés · ${etat.clics} clics`;
@@ -640,7 +637,7 @@ function evoluer(id) {
 
   noter(`${suivante.emoji} Tu as évolué en ${suivante.nom} ! ${suivante.texte}`);
   if (embranchement && suivante.atout) noter(`🌳 Branche choisie. Atout gagné — ${suivante.atout.texte}`);
-  if (nouvelle && etat.decouvertes.length > 1) noter(`📖 Nouvelle espèce découverte (${etat.decouvertes.length}/${ETAPES.length})`);
+  if (nouvelle && etat.decouvertes.length > 1) noter(`📖 Nouvelle étape découverte (${etat.decouvertes.length}/${ETAPES.length})`);
   verifierSucces(); // tout de suite, pour les succès liés à un stade précis
   toutAfficher();
   sauver();
@@ -805,6 +802,7 @@ function resume() {
     parSeconde: parSeconde(),
     profondeur: profondeur(),
     stade: etat.chemin.at(-1),
+    chemin: etat.chemin,
     mutations: quantites.reduce((a, b) => a + b, 0),
     maxMutation: Math.max(0, ...quantites),
     decouvertes: etat.decouvertes.length,
@@ -885,7 +883,7 @@ function afficherMenace() {
   b.firstElementChild.textContent = m.emoji;
   const maj = () => {
     b.querySelector(".compte").textContent = m.coups;
-    b.setAttribute("aria-label", `${m.nom} : clique encore ${m.coups} fois pour le chasser`);
+    b.setAttribute("aria-label", `${m.nom} : clique encore ${m.coups} fois pour le repousser`);
   };
   maj();
   b.addEventListener("click", (e) => {
@@ -898,7 +896,7 @@ function afficherMenace() {
     if (m.coups > 0) return;
     etat.effets = etat.effets.filter((x) => x !== m);
     etat.stats.menaces++;
-    noter(`${m.emoji} ${m.nom} chassé ! Tes gains reviennent à la normale.`);
+    noter(`${m.emoji} ${m.nom} : danger repoussé ! Tes gains reviennent à la normale.`);
     annoncer(`${m.emoji} ${m.nom} chassé !`, 2500);
     son([523, 784, 1047], 0.08);
     b.remove();
@@ -916,7 +914,7 @@ function lancerMenace() {
   const [nom, emoji] = liste[Math.floor(Math.random() * liste.length)];
   etat.effets.push({ id: "menace", menace: true, nom, emoji, clic: MENACE.clic, auto: MENACE.auto,
     coups: MENACE.coups, fin: Date.now() + MENACE.duree * 1000 });
-  noter(`${emoji} ${nom} ! Il s'attaque à ta créature : gains ÷ 2 pendant ${MENACE.duree} s, sauf si tu le chasses.`);
+  noter(`${emoji} ${nom} ! Danger pour ton peuple : gains ÷ 2 pendant ${MENACE.duree} s, sauf si tu le repousses.`);
   annoncer(`${emoji} ${nom} ! Clique ${MENACE.coups} fois dessus pour le chasser.`, 4000);
   son([196, 165, 196, 165], 0.1, "sawtooth");
   afficherMenace();
@@ -958,7 +956,7 @@ function gainsHorsLigne() {
   if (secondes > 10 && gain > 0) {
     gagner(gain);
     marquer("absence");
-    noter(`💤 Pendant ton absence, ta créature a récolté ${format(gain)} ADN.`);
+    noter(`💤 Pendant ton absence, ton peuple a récolté ${format(gain)} ADN.`);
   }
 }
 
@@ -1007,7 +1005,7 @@ function nouvellePartie(garde, message) {
   sauver();
 }
 
-// Extinction : on repart de la cellule, mais on gagne des fossiles (bonus permanent).
+// Extinction : on repart de Toumaï, mais on gagne des fossiles (bonus permanent).
 function provoquerExtinction() {
   const gain = fossilesAGagner();
   if (gain < 1 || figee) return;
@@ -1031,9 +1029,9 @@ function provoquerExtinction() {
       ? [`🌟 ${EXTINCTIONS_ELAN}e extinction : l'Élan final est débloqué ! Tes gains seront doublés à partir du stade ${PROFONDEUR_ELAN + 1}.`]
       : [];
     nouvellePartie(garde, [
-      `🦴 Extinction ! Ton espèce de ${ancien.nom.toLowerCase()} a disparu, mais ses fossiles lui survivent : ` +
+      `🦴 Extinction ! Ta lignée (${ancien.emoji} ${ancien.nom}) a disparu, mais ses fossiles lui survivent : ` +
       `+${gain} fossile${gain > 1 ? "s" : ""}, soit ${pourcent(bonusFossiles(garde.fossiles))} sur tous tes gains, pour toujours.`,
-      "🦠 La vie repart de zéro dans l'océan primitif. Quelle branche choisiras-tu cette fois ?", ...elan]);
+      "🐒 Tout recommence avec Toumaï, dans la forêt du Tchad. Quelle branche choisiras-tu cette fois ?", ...elan]);
     rejouer($("creature"), "mue");
     son([262, 330, 392, 523, 659, 784], 0.1, "triangle");
   }, 2400);
@@ -1042,7 +1040,7 @@ function provoquerExtinction() {
 confirmerDeuxFois($("btn-extinction"), "Sûr ? Clique encore pour provoquer l'extinction", provoquerExtinction);
 confirmerDeuxFois($("btn-reset"), "Vraiment tout effacer, y compris succès et fossiles ? Clique encore", () => {
   annulerDefi();
-  nouvellePartie({}, "🦠 Tout a été effacé. Une toute nouvelle aventure commence.");
+  nouvellePartie({}, "🐒 Tout a été effacé. Une toute nouvelle aventure commence.");
 });
 
 try {
@@ -1052,7 +1050,7 @@ $("choix-son").addEventListener("change", () => {
   try { localStorage.setItem("evolution-son", $("choix-son").checked ? "oui" : "non"); } catch (e) { /* ignoré */ }
 });
 
-if (etat.adnTotal === 0) noter(`🦠 ${STADE[RACINE].texte}`);
+if (etat.adnTotal === 0) noter(`🐒 ${STADE[RACINE].texte}`);
 if (messageMigration) noter(messageMigration);
 gainsHorsLigne();
 toutAfficher();
@@ -1074,7 +1072,7 @@ setInterval(() => {
   const actifs = effetsActifs();
   if (actifs.length !== etat.effets.length) {
     etat.effets.filter((e) => !actifs.includes(e)).forEach((e) => noter(e.menace
-      ? `${e.emoji} ${e.nom} est reparti de lui-même.`
+      ? `${e.emoji} ${e.nom} : le danger est passé de lui-même.`
       : `${e.emoji} Fin de l'événement : ${e.nom}.`));
     etat.effets = actifs;
     afficherAmbiance();

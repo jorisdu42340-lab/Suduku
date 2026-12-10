@@ -380,19 +380,21 @@ h2 { margin: 0 0 12px; font-size: 1.1rem; }
 
 /* Types de milieu */
 :root {
-  --aquatique: #0284c7;
-  --terrestre: #4d7c0f;
-  --aerien: #9333ea;
-  --spatial: #4f46e5;
+  --prehistoire: #a16207;
+  --antiquite: #c2410c;
+  --moyen-age: #9333ea;
+  --moderne: #0284c7;
+  --futur: #4f46e5;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --aquatique: #38bdf8; --terrestre: #a3e635; --aerien: #c084fc; --spatial: #a5b4fc; }
+  :root:not([data-theme="light"]) { --prehistoire: #fbbf24; --antiquite: #fb923c; --moyen-age: #c084fc; --moderne: #38bdf8; --futur: #a5b4fc; }
 }
-:root[data-theme="dark"] { --aquatique: #38bdf8; --terrestre: #a3e635; --aerien: #c084fc; --spatial: #a5b4fc; }
-.type-aquatique { --milieu: var(--aquatique); }
-.type-terrestre { --milieu: var(--terrestre); }
-.type-aerien { --milieu: var(--aerien); }
-.type-spatial { --milieu: var(--spatial); }
+:root[data-theme="dark"] { --prehistoire: #fbbf24; --antiquite: #fb923c; --moyen-age: #c084fc; --moderne: #38bdf8; --futur: #a5b4fc; }
+.type-prehistoire { --milieu: var(--prehistoire); }
+.type-antiquite { --milieu: var(--antiquite); }
+.type-moyen-age { --milieu: var(--moyen-age); }
+.type-moderne { --milieu: var(--moderne); }
+.type-futur { --milieu: var(--futur); }
 .type-milieu {
   font-size: 0.75rem;
   font-weight: 700;
